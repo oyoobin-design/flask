@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>일타강사의 노키(No-Key) 날씨 룰렛</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #FF6B6B; --naver: #03C75A; --bg: #f1f3f6; }
+        body { 
+            font-family: 'Noto Sans KR', sans-serif; background: var(--bg);
+            margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; 
+        }
+        .card {
+            background: white; padding: 40px; border-radius: 30px; box-shadow: 0 20px 50px rgba(0,0,0,0.1);
+            width: 90%; max-width: 420px; 
+            /* 모든 내부 요소를 중앙으로 정렬하는 핵심 설정 */
+            display: flex; flex-direction: column; align-items: center; text-align: center;
+        }
+        .weather-tag { background: #f8f9fa; padding: 8px 15px; border-radius: 20px; font-size: 0.85rem; margin-bottom: 15px; border: 1px solid #eee; }
+        #reason { font-size: 1.05rem; color: #636e72; margin-bottom: 5px; min-height: 1.5rem; }
+        #menu-display { font-size: 3.2rem; font-weight: 900; color: var(--primary); margin: 20px 0; letter-spacing: -1px; }
+        
+        .btn {
+            width: 100%; max-width: 320px; padding: 18px; border: none; border-radius: 15px;
+            font-size: 1.2rem; font-weight: 700; cursor: pointer; transition: 0.3s; margin-bottom: 10px;
+            display: flex; justify-content: center; align-items: center; text-decoration: none; box-sizing: border-box;
+        }
+        #action-btn { background: var(--primary); color: white; box-shadow: 0 8px 20px rgba(255, 107, 107, 0.2); }
+        #map-link { background: var(--naver); color: white; display: none; } /* 정렬 수정 완료 */
+        
+        .winner { animation: pop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes pop { 50% { transform: scale(1.1); } }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div id="weather-info" class="weather-tag">날씨 읽어오는 중...</div>
+    <div id="reason">분석을 완료하면 버튼을 눌러주세요</div>
+    <div id="menu-display">Ready</div>
+
+    <button id="action-btn" class="btn" onclick="toggleRoulette()">추천 시작</button>
+    <a id="map-link" class="btn" href="#" target="_blank">네이버 지도에서 위치 보기</a>
+</div>
+
+<script>
+    let currentWeather = 'all';
+    let isRunning = false;
+    let timer = null;
+
+    // 50가지 이상의 추천 메뉴 (날씨 기반)
+    const menus = [
+        {name:"칼국수", type:"rainy"}, {name:"해물파전", type:"rainy"}, {name:"짬뽕", type:"rainy"}, {name:"수제비", type:"rainy"}, {name:"부대찌개", type:"rainy"},
+        {name:"어탕국수", type:"rainy"}, {name:"김치전", type:"rainy"}, {name:"우동", type:"rainy"}, {name:"만두전골", type:"rainy"}, {name:"육개장", type:"rainy"},
+        {name:"냉면", type:"sunny"}, {name:"콩국수", type:"sunny"}, {name:"모밀소바", type:"sunny"}, {name:"막국수", type:"sunny"}, {name:"물회", type:"sunny"},
+        {name:"초계국수", type:"sunny"}, {name:"냉짬뽕", type:"sunny"}, {name:"샐러드", type:"sunny"}, {name:"포케", type:"sunny"}, {name:"삼계탕", type:"sunny"},
+        {name:"순대국", type:"cold"}, {name:"갈비탕", type:"cold"}, {name:"설렁탕", type:"cold"}, {name:"추어탕", type:"cold"}, {name:"도가니탕", type:"cold"},
+        {name:"감자탕", type:"cold"}, {name:"알탕", type:"cold"}, {name:"곰탕", type:"cold"}, {name:"해장국", type:"cold"}, {name:"순두부찌개", type:"cold"},
+        {name:"돈까스", type:"all"}, {name:"제육볶음", type:"all"}, {name:"김치찌개", type:"all"}, {name:"된장찌개", type:"all"}, {name:"비빔밥", type:"all"},
+        {name:"짜장면", type:"all"}, {name:"볶음밥", type:"all"}, {name:"햄버거", type:"all"}, {name:"김밥", type:"all"}, {name:"떡볶이", type:"all"},
+        {name:"오므라이스", type:"all"}, {name:"불고기", type:"all"}, {name:"생선구이", type:"all"}, {name:"텐동", type:"all"}, {name:"가츠동", type:"all"},
+        {name:"라멘", type:"all"}, {name:"파스타", type:"all"}, {name:"회덮밥", type:"all"}, {name:"쌀국수", type:"all"}, {name:"샌드위치", type:"all"}
+    ];
+
+    const messages = {
+        rainy: "비가 오니 기름지거나 뜨끈한", sunny: "무더운 날씨에 기력을 보충할",
+        cold: "추운 날씨에 몸을 녹여줄", all: "언제 먹어도 실패 없는"
+    };
+
+    // 1. 가입 없는 날씨 연동 기능
+    async function fetchWeatherNoKey() {
+        try {
+            const res = await fetch('https://wttr.in/?format=j1');
+            const data = await res.json();
+            const current = data.current_condition[0];
+            const temp = parseInt(current.temp_C);
+            const rain = parseFloat(current.precipMM);
+
+            if (rain > 0.1) currentWeather = 'rainy';
+            else if (temp > 25) currentWeather = 'sunny';
+            else if (temp < 10) currentWeather = 'cold';
+            else currentWeather = 'all';
+
+            document.getElementById('weather-info').innerText = `📍 현재 날씨: ${temp}°C / ${current.weatherDesc[0].value}`;
+            document.getElementById('reason').innerText = "분석 완료! 룰렛을 돌려보세요.";
+        } catch (e) {
+            document.getElementById('weather-info').innerText = "날씨 정보 기본값 적용 중";
+            currentWeather = 'all';
+        }
+    }
+    fetchWeatherNoKey();
+
+    // 2. 룰렛 및 정렬 로직
+    function toggleRoulette() {
+        const btn = document.getElementById('action-btn');
+        const display = document.getElementById('menu-display');
+        const reason = document.getElementById('reason');
+        const mapLink = document.getElementById('map-link');
+        const filtered = menus.filter(m => m.type === currentWeather || m.type === 'all');
+
+        if (!isRunning) {
+            isRunning = true;
+            btn.innerText = "멈춤!";
+            mapLink.style.display = "none";
+            display.classList.remove('winner');
+            timer = setInterval(() => {
+                display.innerText = filtered[Math.floor(Math.random() * filtered.length)].name;
+            }, 60);
+        } else {
+            isRunning = false;
+            clearInterval(timer);
+            btn.innerText = "다시 돌리기";
+            display.classList.add('winner');
+            reason.innerText = `${messages[currentWeather]} ${display.innerText} 어떠신가요?`;
+            
+            // 네이버 지도 버튼 활성화 및 자동 중앙 정렬
+            mapLink.href = `https://map.naver.com/v5/search/${encodeURIComponent(display.innerText)}`;
+            mapLink.style.display = "flex"; 
+        }
+    }
+</script>
+
+</body>
+</html>
